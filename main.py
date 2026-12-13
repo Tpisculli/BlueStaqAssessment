@@ -98,6 +98,7 @@ def fetch_note_or_404(db: Session, note_id: int) -> Note:
 # Endpoints
 # =========================
 
+# POST created note
 @app.post("/v1/notes", response_model=NoteOut, status_code=201)
 def create_note(payload: NoteCreate):
     with get_session() as db:
@@ -112,6 +113,7 @@ def create_note(payload: NoteCreate):
         return NoteOut.from_orm_note(note)
 
 
+# GET all notes
 @app.get("/v1/notes", response_model=dict)
 def list_notes(archived: bool = Query(False, description="Whether to return archived notes")):
     with get_session() as db:
@@ -119,6 +121,7 @@ def list_notes(archived: bool = Query(False, description="Whether to return arch
         return {"items": [NoteOut.from_orm_note(n) for n in items]}
 
 
+# GET specified note
 @app.get("/v1/notes/{note_id}", response_model=NoteOut)
 def get_note(note_id: int):
     with get_session() as db:
@@ -126,6 +129,7 @@ def get_note(note_id: int):
         return NoteOut.from_orm_note(note)
 
 
+# PATCH updated note
 @app.patch("/v1/notes/{note_id}", response_model=NoteOut)
 def update_note(note_id: int, payload: NoteUpdate):
     with get_session() as db:
@@ -141,6 +145,7 @@ def update_note(note_id: int, payload: NoteUpdate):
         return NoteOut.from_orm_note(note)
 
 
+# POST specified note to Archive
 @app.post("/v1/notes/{note_id}/archive", response_model=NoteOut)
 def archive_note(note_id: int):
     with get_session() as db:
@@ -151,6 +156,7 @@ def archive_note(note_id: int):
         return NoteOut.from_orm_note(note)
 
 
+# POST specified Archived note back to Active
 @app.post("/v1/notes/{note_id}/restore", response_model=NoteOut)
 def restore_note(note_id: int):
     with get_session() as db:
@@ -161,6 +167,7 @@ def restore_note(note_id: int):
         return NoteOut.from_orm_note(note)
 
 
+# DELETE specified note
 @app.delete("/v1/notes/{note_id}", status_code=204)
 def delete_note(note_id: int):
     with get_session() as db:
