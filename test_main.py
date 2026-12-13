@@ -1,3 +1,6 @@
+# Test file that utilizes a local SQL to prevent corrupting/cluttering user notes #
+###################################################################################
+
 import asyncio
 import json
 import unittest
