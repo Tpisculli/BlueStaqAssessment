@@ -2,6 +2,8 @@ from datetime import datetime
 from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text, create_engine
 from sqlalchemy.orm import Session, declarative_base
@@ -38,6 +40,12 @@ Base.metadata.create_all(bind=engine)
 # =========================
 app = FastAPI(title="Notes Archiving API", version="1.0.0")
 
+app.add_middleware(
+CORSMiddleware,
+allow_origins=["http://localhost:5500"],
+allow_methods=["*"],
+allow_headers=["*"],
+)
 
 # =========================
 # Schemas (Pydantic)
