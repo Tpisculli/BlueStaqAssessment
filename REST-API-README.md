@@ -9,6 +9,16 @@ SQLite database.
 - Python 3
 - `curl` (on Windows, use `curl.exe` in PowerShell)
 
+## Tests
+
+Run the API test suite from the project directory:
+
+```powershell
+python -m unittest -v test_main
+```
+
+Tests use an isolated in-memory SQLite database and do not modify `notes.db`.
+
 ## Run locally
 
 Install the Python dependencies:
