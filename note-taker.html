@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>My Note-Taking Service</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 40px;
+            background: #f7f7f7;
+        }
+        h1 {
+            margin-bottom: 10px;
+        }
+        #notes {
+            margin-top: 20px;
+        }
+        .note {
+            background: white;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        button {
+            margin-top: 10px;
+            padding: 6px 12px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<h1>Note-Taking REST API</h1>
+
+<h3>Create a Note</h3>
+<form id="noteForm">
+    <input type="text" id="title" placeholder="Title" required><br><br>
+    <textarea id="content" placeholder="Content" required></textarea><br><br>
+    <button type="submit">Add Note</button>
+</form>
+
+<h3>Notes</h3>
+<div id="notes"></div>
+
+<script>
+    const API_BASE = "http://localhost:8000/notes"; // Change to your API
+
+    async function fetchNotes() {
+        const res = await fetch(API_BASE);
+        const notes = await res.json();
+
+        const container = document.getElementById("notes");
+        container.innerHTML = "";
+
+        notes.forEach(note => {
+            const div = document.createElement("div");
+            div.className = "note";
+            div.innerHTML = `
+                <strong>${note.title}</strong><br>
+                <p>${note.content}</p>
+                <button onclick="deleteNote('${note.id}')">Delete</button>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    async function deleteNote(id) {
+        await fetch(`${API_BASE}/${id}`, { method: "DELETE" });
+        fetchNotes();
+    }
+
+    document.getElementById("noteForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const title = document.getElementById("title").value;
+        const content = document.getElementById("content").value;
+
+        await fetch(API_BASE, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title, content })
+        });
+
+        document.getElementById("title").value = "";
+        document.getElementById("content").value = "";
+
+        fetchNotes();
+    });
+
+    fetchNotes();
+</script>
+
+</body>
+</html>
