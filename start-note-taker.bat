@@ -26,3 +26,6 @@ if errorlevel 1 (
 
 echo Notes API: http://localhost:8000
 echo Notes UI:  http://localhost:5500/note-taker.html
+
+timeout /t 2 /nobreak >nul
+start "" "http://localhost:5500/note-taker.html"
