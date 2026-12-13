@@ -2,19 +2,23 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>My Note-Taking Service</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Note-Taking Service</title>
     <style>
-        body {
+        :root {
+            color-scheme: light;
             font-family: Arial, sans-serif;
-            margin: 40px;
+        }
+        body {
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 0 20px;
             background: #f7f7f7;
+            color: #222;
         }
-        h1 {
-            margin-bottom: 10px;
-        }
-        #notes {
-            margin-top: 20px;
-        }
+        h1 { margin-bottom: 4px; }
+        .toolbar, .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .toolbar { align-items: center; margin: 20px 0; }
         .note {
             background: white;
             padding: 15px;
@@ -22,74 +26,254 @@
             border-radius: 6px;
             box-shadow: 0 1px 3px rgba(0,0,0,0.1);
         }
+        .note.archived { border-left: 4px solid #888; }
+        .note p { white-space: pre-wrap; }
+        .meta { color: #666; font-size: 0.85rem; }
+        form input, form textarea, .filters select {
+            box-sizing: border-box;
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 8px;
+        }
+        form textarea { min-height: 100px; resize: vertical; }
         button {
-            margin-top: 10px;
-            padding: 6px 12px;
+            padding: 7px 12px;
             cursor: pointer;
         }
+        button:disabled { cursor: not-allowed; }
+        #status {
+            min-height: 24px;
+            margin: 10px 0;
+            color: #b00020;
+        }
+        #status.success { color: #176b32; }
+        .empty { color: #666; }
+        .edit-fields { display: none; margin-top: 10px; }
+        .edit-fields.open { display: block; }
     </style>
 </head>
 <body>
+<h1>Note-Taking Service</h1>
+<p>Manage notes through the Notes Archiving API.</p>
 
-<h1>Note-Taking REST API</h1>
-
-<h3>Create a Note</h3>
+<h2>Create a Note</h2>
 <form id="noteForm">
-    <input type="text" id="title" placeholder="Title" required><br><br>
-    <textarea id="content" placeholder="Content" required></textarea><br><br>
+    <input type="text" id="title" maxlength="200" placeholder="Title" required>
+    <textarea id="content" placeholder="Content" required></textarea>
     <button type="submit">Add Note</button>
 </form>
 
-<h3>Notes</h3>
+<h2>Notes</h2>
+<div class="toolbar">
+    <label for="archiveFilter">Show:</label>
+    <select id="archiveFilter">
+        <option value="false">Active notes</option>
+        <option value="true">Archived notes</option>
+    </select>
+    <button type="button" id="refreshButton">Refresh</button>
+</div>
+<div id="status" role="status" aria-live="polite"></div>
 <div id="notes"></div>
 
 <script>
     const API_BASE = "http://localhost:8000/v1/notes";
+    const notesContainer = document.getElementById("notes");
+    const statusElement = document.getElementById("status");
+
+    function escapeHtml(value) {
+        return String(value)
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("'", "&#039;");
+    }
+
+    function setStatus(message = "", success = false) {
+        statusElement.textContent = message;
+        statusElement.className = success ? "success" : "";
+    }
+
+    async function apiRequest(path, options = {}) {
+        const response = await fetch(`${API_BASE}${path}`, options);
+        let data = null;
+
+        if (response.status !== 204) {
+            data = await response.json().catch(() => null);
+        }
+
+        if (!response.ok) {
+            const detail = data?.detail;
+            const message = Array.isArray(detail)
+                ? detail.map(error => error.msg).join("; ")
+                : detail || `Request failed (${response.status})`;
+            throw new Error(message);
+        }
+
+        return data;
+    }
 
     async function fetchNotes() {
-        const res = await fetch(API_BASE);
-        const notes = await res.json();
+        const archived = document.getElementById("archiveFilter").value;
+        setStatus("Loading...");
 
-        const container = document.getElementById("notes");
-        container.innerHTML = "";
+        try {
+            const data = await apiRequest(`?archived=${archived}`);
+            renderNotes(data.items);
+            setStatus(`${data.items.length} note${data.items.length === 1 ? "" : "s"} found`, true);
+        } catch (error) {
+            notesContainer.innerHTML = "";
+            setStatus(error.message);
+        }
+    }
+
+    function renderNotes(notes) {
+        notesContainer.innerHTML = "";
+
+        if (notes.length === 0) {
+            notesContainer.innerHTML = '<p class="empty">No notes to display.</p>';
+            return;
+        }
 
         notes.forEach(note => {
-            const div = document.createElement("div");
-            div.className = "note";
-            div.innerHTML = `
-                <strong>${note.title}</strong><br>
-                <p>${note.content}</p>
-                <button onclick="deleteNote('${note.id}')">Delete</button>
+            const card = document.createElement("article");
+            card.className = `note${note.archived ? " archived" : ""}`;
+            card.dataset.noteId = note.id;
+            card.innerHTML = `
+                <strong>${escapeHtml(note.title)}</strong>
+                <p>${escapeHtml(note.content)}</p>
+                <div class="meta">
+                    ID: ${note.id} · Created: ${new Date(note.createdAt).toLocaleString()} · Updated: ${new Date(note.updatedAt).toLocaleString()}
+                    ${note.archived ? " · Archived" : ""}
+                </div>
+                <div class="actions">
+                    <button type="button" data-action="get">View</button>
+                    <button type="button" data-action="edit">Edit</button>
+                    ${note.archived
+                        ? '<button type="button" data-action="restore">Restore</button>'
+                        : '<button type="button" data-action="archive">Archive</button>'}
+                    <button type="button" data-action="delete">Delete</button>
+                </div>
+                <form class="edit-fields" data-edit-form>
+                    <input type="text" name="title" maxlength="200" value="${escapeHtml(note.title)}" required>
+                    <textarea name="content" required>${escapeHtml(note.content)}</textarea>
+                    <button type="submit">Save</button>
+                    <button type="button" data-action="cancel-edit">Cancel</button>
+                </form>
             `;
-            container.appendChild(div);
+            notesContainer.appendChild(card);
         });
+    }
+
+    async function getNote(id) {
+        try {
+            const note = await apiRequest(`/${id}`);
+            setStatus(`Note ${note.id}: ${note.title}`, true);
+        } catch (error) {
+            setStatus(error.message);
+        }
+    }
+
+    async function archiveOrRestore(id, action) {
+        try {
+            await apiRequest(`/${id}/${action}`, { method: "POST" });
+            setStatus(`Note ${action === "archive" ? "archived" : "restored"}`, true);
+            await fetchNotes();
+        } catch (error) {
+            setStatus(error.message);
+        }
     }
 
     async function deleteNote(id) {
-        await fetch(`${API_BASE}/${id}`, { method: "DELETE" });
-        fetchNotes();
+        if (!confirm("Delete this note permanently?")) return;
+
+        try {
+            await apiRequest(`/${id}`, { method: "DELETE" });
+            setStatus(`Note ${id} deleted`, true);
+            await fetchNotes();
+        } catch (error) {
+            setStatus(error.message);
+        }
     }
 
-    document.getElementById("noteForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
+    async function updateNote(id, payload) {
+        try {
+            await apiRequest(`/${id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            setStatus(`Note ${id} updated`, true);
+            await fetchNotes();
+        } catch (error) {
+            setStatus(error.message);
+        }
+    }
 
-        const title = document.getElementById("title").value;
-        const content = document.getElementById("content").value;
+    document.getElementById("noteForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        const title = document.getElementById("title").value.trim();
+        const content = document.getElementById("content").value.trim();
 
-        await fetch(API_BASE, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ title, content })
-        });
+        try {
+            const note = await apiRequest("", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ title, content })
+            });
 
-        document.getElementById("title").value = "";
-        document.getElementById("content").value = "";
+            event.target.reset();
+            setStatus(`Note ${note.id} created`, true);
 
-        fetchNotes();
+            if (document.getElementById("archiveFilter").value === "true") {
+                document.getElementById("archiveFilter").value = "false";
+            }
+            await fetchNotes();
+        } catch (error) {
+            setStatus(error.message);
+        }
     });
+
+    notesContainer.addEventListener("click", event => {
+        const button = event.target.closest("button[data-action]");
+        if (!button) return;
+
+        const card = button.closest(".note");
+        const id = card.dataset.noteId;
+        const action = button.dataset.action;
+
+        if (action === "get") getNote(id);
+        if (action === "archive") archiveOrRestore(id, "archive");
+        if (action === "restore") archiveOrRestore(id, "restore");
+        if (action === "delete") deleteNote(id);
+
+        if (action === "edit") {
+            card.querySelector("[data-edit-form]").classList.add("open");
+            card.querySelector('[name="title"]').focus();
+        }
+        if (action === "cancel-edit") {
+            card.querySelector("[data-edit-form]").classList.remove("open");
+        }
+    });
+
+    notesContainer.addEventListener("submit", async event => {
+        const form = event.target.closest("[data-edit-form]");
+        if (!form) return;
+
+        event.preventDefault();
+        const card = form.closest(".note");
+        const payload = {
+            title: form.elements.title.value.trim(),
+            content: form.elements.content.value.trim()
+        };
+
+        await updateNote(card.dataset.noteId, payload);
+    });
+
+    document.getElementById("archiveFilter").addEventListener("change", fetchNotes);
+    document.getElementById("refreshButton").addEventListener("click", fetchNotes);
 
     fetchNotes();
 </script>
-
 </body>
 </html>
